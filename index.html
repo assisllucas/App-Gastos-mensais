@@ -196,6 +196,7 @@
         }
       }
     }
+
   </script>
 </head>
 <body>
@@ -357,11 +358,22 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="p-4 bg-[var(--bg-card)] border-t border-[var(--border-color)] shrink-0 pb-safe">
+      <div class="p-4 bg-[var(--bg-card)] border-t border-[var(--border-color)] shrink-0 pb-safe space-y-2.5">
         <button id="downloadExcelBtn" class="w-full h-12 bg-[var(--green-primary)] hover:bg-[var(--green-hover)] text-white font-medium rounded-xl shadow transition-colors flex items-center justify-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           Baixar Planilha (.xlsx)
         </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="exportBackupBtn" type="button" class="h-11 bg-[var(--bg-card-subtle)] hover:bg-[var(--border-color)] text-[var(--text-main)] border border-[var(--border-color)] font-medium rounded-xl text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Exportar Backup
+          </button>
+          <button id="importBackupBtn" type="button" class="h-11 bg-[var(--bg-card-subtle)] hover:bg-[var(--border-color)] text-[var(--text-main)] border border-[var(--border-color)] font-medium rounded-xl text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            Importar Backup
+          </button>
+          <input type="file" id="importBackupInput" accept=".json,application/json" class="hidden">
+        </div>
       </div>
 
     </div>
@@ -1242,6 +1254,111 @@
         link.click();
         document.body.removeChild(link);
       }
+    });
+
+    // Export & Import JSON Backup
+    document.getElementById('exportBackupBtn')?.addEventListener('click', () => {
+      if (expenses.length === 0) {
+        showNoticeModal('Sem Dados', '<p>Não há gastos registrados para exportar no backup.</p>');
+        return;
+      }
+
+      const payload = {
+        app: 'Diario de Gastos',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        expenses: expenses
+      };
+
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const fileName = `backup_diario_gastos_${dateTag}.json`;
+
+      try {
+        const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(jsonStr);
+        const link = document.createElement('a');
+        link.href = dataUri;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+    });
+
+    const importBackupInput = document.getElementById('importBackupInput');
+    document.getElementById('importBackupBtn')?.addEventListener('click', () => {
+      if (importBackupInput) {
+        importBackupInput.value = '';
+        importBackupInput.click();
+      }
+    });
+
+    importBackupInput?.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const parsed = JSON.parse(event.target.result);
+          const importedList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.expenses) ? parsed.expenses : null);
+
+          if (!importedList) {
+            showNoticeModal('Arquivo Inválido', '<p>O arquivo selecionado não contém uma lista válida de gastos.</p>');
+            return;
+          }
+
+          const validItems = importedList.filter(item =>
+            item && !isNaN(Number(item.amount)) && Number(item.amount) > 0 && item.timestamp
+          ).map(item => ({
+            id: item.id || (Date.now().toString() + Math.random().toString(36).substr(2, 4)),
+            rawText: String(item.rawText || item.description || 'Gasto importado'),
+            description: String(item.description || 'Gasto sem descrição'),
+            amount: Number(item.amount),
+            category: CATEGORIES[item.category] ? item.category : 'Outros',
+            timestamp: item.timestamp
+          }));
+
+          if (validItems.length === 0) {
+            showNoticeModal('Arquivo Vazio', '<p>Nenhum gasto válido foi encontrado neste backup.</p>');
+            return;
+          }
+
+          const existingIds = new Set(expenses.map(x => x.id));
+          let addedCount = 0;
+          validItems.forEach(item => {
+            if (!existingIds.has(item.id)) {
+              expenses.push(item);
+              existingIds.add(item.id);
+              addedCount++;
+            }
+          });
+
+          expenses.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+          saveExpenses();
+          renderChatHistory();
+          populateMonthSelector();
+          updateSummaryContent();
+
+          showNoticeModal(
+            'Backup Importado',
+            `<p><strong>${addedCount}</strong> ${addedCount === 1 ? 'novo gasto restaurado' : 'novos gastos restaurados'} com sucesso (${validItems.length - addedCount} já existentes ignorados).</p>`
+          );
+        } catch (err) {
+          showNoticeModal('Erro na Importação', '<p>Não foi possível ler o arquivo JSON. Verifique se é um backup válido do Diário de Gastos.</p>');
+        }
+      };
+      reader.readAsText(file);
     });
   </script>
 </body>
