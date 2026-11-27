@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Diário de Gastos</title>
+  
+  <!-- Font Preconnect with Native Fallbacks -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Optional External CDNs -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <style>
+    /* CSS Custom Properties for reliable styling even if CDN fails */
+    :root {
+      --bg-paper: #faf7f2;
+      --bg-card: #ffffff;
+      --bg-card-subtle: #f4efe6;
+      --text-main: #292524;
+      --text-muted: #78716c;
+      --border-color: #e7e5e4;
+      --green-primary: #1b4332;
+      --green-hover: #2d6a4f;
+      --green-accent: #40916c;
+      --terracotta: #c0392b;
+      --terracotta-dark: #e74c3c;
+      --bubble-user: #1b4332;
+      --font-serif: 'Fraunces', Georgia, Cambria, 'Times New Roman', Times, serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    .dark {
+      --bg-paper: #161513;
+      --bg-card: #22201d;
+      --bg-card-subtle: #2c2925;
+      --text-main: #f5f5f4;
+      --text-muted: #a8a29e;
+      --border-color: #33302b;
+      --green-primary: #2d6a4f;
+      --green-hover: #40916c;
+      --green-accent: #52b788;
+      --terracotta: #e74c3c;
+      --terracotta-dark: #ff6b6b;
+      --bubble-user: #2d6a4f;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--bg-paper);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+    }
+
+    /* Core Layout Flex Structure */
+    #app-root {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      max-width: 768px;
+      margin: 0 auto;
+      position: relative;
+      background-color: var(--bg-paper);
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
+    }
+
+    .font-serif-num {
+      font-family: var(--font-serif);
+      font-feature-settings: "lnum" 1;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(150, 150, 150, 0.3); border-radius: 3px; }
+
+    /* Animated Microphone State */
+    @keyframes pulse-mic-anim {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.7); }
+      70% { transform: scale(1.08); box-shadow: 0 0 0 10px rgba(192, 57, 43, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(192, 57, 43, 0); }
+    }
+
+    .mic-recording {
+      animation: pulse-mic-anim 1.4s infinite;
+      background-color: var(--terracotta) !important;
+      color: #ffffff !important;
+    }
+
+    /* Ensure iOS text field doesn't zoom automatically */
+    input[type="text"], textarea, select {
+      font-size: 16px !important;
+    }
+    
+    .touch-target {
+      min-width: 44px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    /* Chat Bubbles animation */
+    @keyframes fadeInBubble {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeInBubble 0.22s ease-out forwards;
+    }
+
+    /* Fallback Bar chart style when Chart.js isn't loaded */
+    .css-bar-wrapper {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      height: 160px;
+      padding-top: 20px;
+      border-bottom: 1px solid var(--border-color);
+      overflow-x: auto;
+    }
+    .css-bar-col {
+      flex: 1;
+      min-width: 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .css-bar-fill {
+      width: 100%;
+      border-radius: 6px 6px 0 0;
+      transition: height 0.4s ease-out;
+      min-height: 4px;
+    }
+    .css-bar-label {
+      font-size: 10px;
+      margin-top: 6px;
+      text-align: center;
+      color: var(--text-muted);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      max-width: 50px;
+    }
+
+    /* Safe Area padding for iPhones with Home Indicator */
+    .pb-safe {
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    .pt-safe {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+  </style>
+
+  <!-- Tailwind Fallback Config -->
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              paper: {
+                light: '#faf7f2',
+                dark: '#161513',
+                cardLight: '#ffffff',
+                cardDark: '#22201d'
+              },
+              ledger: {
+                green: '#1b4332',
+                greenDark: '#2d6a4f',
+                terracotta: '#c0392b',
+              }
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <div id="app-root">
+    
+    <!-- HEADER -->
+    <header class="bg-[var(--bg-card)] border-b border-[var(--border-color)] px-4 py-3 shrink-0 w-full z-10 pt-safe">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+        
+        <!-- Top Title Row & Mobile Actions -->
+        <div class="flex items-center justify-between w-full sm:w-auto gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-[var(--green-primary)] flex items-center justify-center text-amber-100 font-bold shadow-sm shrink-0">
+              <span class="font-serif-num text-lg">R$</span>
+            </div>
+            <div>
+              <h1 class="font-serif font-bold text-lg leading-tight text-[var(--green-primary)] dark:text-emerald-400">Diário de Gastos</h1>
+              <p class="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-semibold">Caderno de Contas</p>
+            </div>
+          </div>
+
+          <!-- Mobile Action Buttons -->
+          <div class="flex items-center gap-1 sm:hidden">
+            <button id="toggleThemeBtnMobile" title="Alternar Modo Claro/Escuro" class="touch-target rounded-full text-[var(--text-main)] hover:bg-[var(--bg-card-subtle)]">
+              <svg class="w-5 h-5 dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+              <svg class="w-5 h-5 hidden dark:block text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            </button>
+            <button id="openSummaryBtnMobile" title="Resumo Mensal" class="touch-target rounded-full text-[var(--green-primary)] dark:text-emerald-400 hover:bg-[var(--bg-card-subtle)]">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
+            </button>
+            <button id="resetDataBtnMobile" title="Zerar Tudo" class="touch-target rounded-full text-[var(--terracotta)] hover:bg-red-50 dark:hover:bg-red-950/40">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Totals Cards -->
+        <div class="flex items-center justify-between w-full sm:w-auto gap-2">
+          <div class="flex gap-2 w-full sm:w-auto">
+            <!-- Card Hoje -->
+            <div class="flex-1 sm:w-32 bg-[var(--bg-card-subtle)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-center">
+              <span class="block text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Gasto Hoje</span>
+              <span id="todayTotalText" class="font-serif-num font-bold text-base sm:text-lg text-[var(--terracotta)] truncate">R$ 0,00</span>
+            </div>
+
+            <!-- Card Mês -->
+            <div class="flex-1 sm:w-36 bg-[var(--bg-card-subtle)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-center">
+              <span class="block text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Gasto Mês</span>
+              <span id="monthTotalText" class="font-serif-num font-bold text-base sm:text-lg text-[var(--green-primary)] dark:text-emerald-400 truncate">R$ 0,00</span>
+            </div>
+          </div>
+
+          <!-- Desktop Buttons -->
+          <div class="hidden sm:flex items-center gap-1 border-l border-[var(--border-color)] pl-2 shrink-0">
+            <button id="toggleThemeBtn" title="Alternar Tema" class="touch-target rounded-lg text-[var(--text-main)] hover:bg-[var(--bg-card-subtle)]">
+              <svg class="w-5 h-5 dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+              <svg class="w-5 h-5 hidden dark:block text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            </button>
+            <button id="openSummaryBtn" title="Resumo Mensal" class="touch-target rounded-lg text-[var(--green-primary)] dark:text-emerald-400 hover:bg-[var(--bg-card-subtle)]">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
+            </button>
+            <button id="resetDataBtn" title="Zerar todos os gastos" class="touch-target rounded-lg text-[var(--terracotta)] hover:bg-red-50 dark:hover:bg-red-950/40">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- CHAT CONTAINER -->
+    <main class="flex-grow overflow-y-auto p-4 relative w-full" id="chatContainer">
+      <div class="space-y-4 pb-2" id="chatList">
+        <!-- Chat bubbles dynamically generated -->
+      </div>
+    </main>
+
+    <!-- INPUT FOOTER -->
+    <footer class="bg-[var(--bg-card)] border-t border-[var(--border-color)] p-3 shrink-0 w-full z-10 pb-safe">
+      <div class="w-full">
+        <form id="chatForm" class="flex items-center gap-2 w-full">
+          
+          <!-- Mic Button -->
+          <button type="button" id="micBtn" title="Gravar por voz" class="touch-target w-11 h-11 rounded-full bg-[var(--bg-card-subtle)] text-[var(--text-main)] border border-[var(--border-color)] shrink-0 transition-all">
+            <svg id="micIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+            </svg>
+          </button>
+
+          <!-- Input Field -->
+          <div class="relative flex-grow">
+            <input type="text" id="userInput" placeholder="Ex: '35 no mercado'..." autocomplete="off" class="w-full bg-[var(--bg-card-subtle)] text-[var(--text-main)] placeholder-[var(--text-muted)] rounded-3xl px-4 py-3 border border-[var(--border-color)] focus:outline-none focus:ring-2 focus:ring-[var(--green-primary)] h-12 shadow-sm">
+          </div>
+
+          <!-- Submit Button -->
+          <button type="submit" class="touch-target w-12 h-12 rounded-full bg-[var(--green-primary)] hover:bg-[var(--green-hover)] text-white shrink-0 flex items-center justify-center shadow-md">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+          </button>
+        </form>
+
+        <!-- Listening Indicator -->
+        <div id="listeningIndicator" class="hidden text-xs text-center text-[var(--terracotta)] font-medium mt-2 animate-pulse w-full flex items-center justify-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-600"></span>
+          <span>Ouvindo voz... fale agora (ex: "gastei 20 de uber")</span>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- SUMMARY MODAL -->
+  <div id="summaryModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex justify-center sm:justify-end transition-opacity duration-300 opacity-0 w-full h-full">
+    <div class="bg-[var(--bg-paper)] text-[var(--text-main)] w-full sm:max-w-lg h-full flex flex-col border-l border-[var(--border-color)] transition-transform duration-300" id="summaryModalContent">
+      
+      <!-- Modal Header -->
+      <div class="p-4 bg-[var(--bg-card)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0 pt-safe">
+        <div class="flex items-center gap-2">
+          <svg class="w-6 h-6 text-[var(--green-primary)] dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
+          <h2 class="font-serif font-bold text-lg">Resumo Mensal</h2>
+        </div>
+        <button id="closeSummaryBtn" class="touch-target rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-card-subtle)]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-grow overflow-y-auto p-4 space-y-4 w-full">
+        
+        <!-- Month Selector -->
+        <div class="bg-[var(--bg-card)] p-4 rounded-2xl border border-[var(--border-color)] shadow-sm space-y-3">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Selecione o Mês</label>
+          <select id="monthSelect" class="w-full bg-[var(--bg-card-subtle)] border border-[var(--border-color)] rounded-xl h-11 px-3 text-sm text-[var(--text-main)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--green-primary)]">
+          </select>
+          
+          <div class="pt-3 border-t border-[var(--border-color)] flex justify-between items-center">
+            <span class="text-sm font-medium text-[var(--text-muted)]">Total do Mês:</span>
+            <span id="selectedMonthTotal" class="font-serif-num font-bold text-xl text-[var(--terracotta)]">R$ 0,00</span>
+          </div>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="bg-[var(--bg-card)] p-4 rounded-2xl border border-[var(--border-color)] shadow-sm">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3">Gráfico de Categorias</h3>
+          <div id="chartContainerBox" class="relative min-h-[160px] w-full flex items-center justify-center">
+            <canvas id="categoryChart" class="w-full h-44"></canvas>
+            <div id="cssChartFallback" class="w-full hidden">
+              <div id="cssBarWrapper" class="css-bar-wrapper"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Breakdown -->
+        <div class="bg-[var(--bg-card)] p-4 rounded-2xl border border-[var(--border-color)] shadow-sm space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Detalhamento</h3>
+          <div id="categoryList" class="space-y-4"></div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="p-4 bg-[var(--bg-card)] border-t border-[var(--border-color)] shrink-0 pb-safe">
+        <button id="downloadExcelBtn" class="w-full h-12 bg-[var(--green-primary)] hover:bg-[var(--green-hover)] text-white font-medium rounded-xl shadow transition-colors flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          Baixar Planilha (.xlsx)
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- CONFIRMATION MODAL -->
+  <div id="confirmModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4 w-full h-full">
+    <div class="bg-[var(--bg-card)] text-[var(--text-main)] w-[95%] max-w-sm rounded-2xl p-5 shadow-2xl border border-[var(--border-color)] space-y-4">
+      <div class="flex items-center gap-3 text-[var(--terracotta)]">
+        <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/60 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <h3 id="confirmModalTitle" class="font-serif font-bold text-lg leading-tight">Confirmar</h3>
+      </div>
+      <div id="confirmModalMessage" class="text-sm text-[var(--text-muted)] space-y-2 leading-relaxed"></div>
+      
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="cancelConfirmBtn" class="touch-target px-4 rounded-xl border border-[var(--border-color)] text-[var(--text-main)] hover:bg-[var(--bg-card-subtle)] text-sm font-semibold">
+          Cancelar
+        </button>
+        <button id="acceptConfirmBtn" class="touch-target px-4 rounded-xl bg-[var(--terracotta)] text-white text-sm font-semibold shadow">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VOICE DICTATION FALLBACK MODAL -->
+  <div id="voiceFallbackModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] hidden flex items-center justify-center p-4 w-full h-full">
+    <div class="bg-[var(--bg-card)] text-[var(--text-main)] w-[95%] max-w-md rounded-2xl p-5 shadow-2xl border border-[var(--border-color)] space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border-color)]">
+        <div class="flex items-center gap-2 text-[var(--green-primary)] dark:text-emerald-400">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+          <h3 class="font-serif font-bold text-lg">Ditado por Voz</h3>
+        </div>
+        <button id="closeVoiceFallbackBtn" class="text-[var(--text-muted)] p-1">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="bg-[var(--bg-card-subtle)] p-3 rounded-xl border border-[var(--border-color)] text-xs text-[var(--text-main)] space-y-1.5">
+          <p class="font-semibold text-[var(--green-primary)] dark:text-emerald-400">Como usar no iOS / iPhone:</p>
+          <p>1. Toque na caixa de texto abaixo.</p>
+          <p>2. No teclado do iOS, toque no ícone de <strong>Microfone 🎙️</strong> para ditar seu gasto (ex: <em>"45 no mercado"</em>).</p>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Dite aqui o gasto:</label>
+          <textarea id="fallbackVoiceInput" rows="3" placeholder="Toque aqui e use o microfone do teclado para ditar..." class="w-full bg-[var(--bg-card-subtle)] text-[var(--text-main)] p-3 rounded-xl border border-[var(--border-color)] focus:outline-none focus:ring-2 focus:ring-[var(--green-primary)] text-sm resize-none"></textarea>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="sendFallbackVoiceBtn" class="touch-target w-full rounded-xl bg-[var(--green-primary)] text-white text-sm font-semibold shadow flex items-center justify-center gap-2">
+          Lançar Gasto Ditado
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Embedded SVG Icon maps for categories
+    const CATEGORY_SVGS = {
+      'Alimentação': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z"/></svg>`,
+      'Transporte': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h8m-8 4h8m-9 8h10M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg>`,
+      'Saúde': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>`,
+      'Lazer': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>`,
+      'Casa & Contas': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>`,
+      'Compras': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>`,
+      'Outros': `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 11h.01M7 15h.01M11 7h6M11 11h6M11 15h6"/></svg>`
+    };
+
+    const CATEGORIES = {
+      'Alimentação': { color: '#e67e22', keywords: ['mercado', 'feira', 'restaurante', 'almoço', 'almoco', 'janta', 'jantar', 'ifood', 'padaria', 'café', 'cafe', 'lanche', 'pizza', 'supermercado', 'hortifruti', 'açaí', 'acai', 'mcdonalds', 'burger', 'sushi', 'comida', 'pão', 'pao', 'sorvete', 'açougue', 'acougue'] },
+      'Transporte': { color: '#2980b9', keywords: ['uber', '99', 'táxi', 'taxi', 'gasolina', 'combustível', 'combustivel', 'metrô', 'metro', 'ônibus', 'onibus', 'passagens', 'passagem', 'estacionamento', 'pedágio', 'pedagio', 'riocard', 'vlt', 'etanol', 'diesel', 'mecanico', 'oficina'] },
+      'Saúde': { color: '#27ae60', keywords: ['farmácia', 'farmacia', 'remédio', 'remedio', 'médico', 'medico', 'consulta', 'exame', 'dentista', 'hospital', 'academia', 'drogaria', 'suplemento', 'psicologo', 'terapia', 'vacina', 'laboratorio'] },
+      'Lazer': { color: '#8e44ad', keywords: ['cinema', 'show', 'jogo', 'bar', 'cerveja', 'viagem', 'festa', 'parque', 'steam', 'netflix', 'spotify', 'ingresso', 'churrasco', 'praia', 'clube', 'boate', 'chopp', 'hbomax', 'disney'] },
+      'Casa & Contas': { color: '#d35400', keywords: ['luz', 'água', 'agua', 'gás', 'gas', 'aluguel', 'internet', 'condomínio', 'condominio', 'conta', 'fatura', 'energia', 'iptu', 'limpeza', 'faxina', 'tv', 'celular', 'plano', 'manutenção'] },
+      'Compras': { color: '#16a085', keywords: ['roupa', 'tênis', 'tenis', 'loja', 'shopping', 'amazon', 'mercado livre', 'eletrônicos', 'eletronicos', 'presente', 'sapatos', 'shein', 'shopee', 'perfume', 'maquiagem', 'cosmetico'] },
+      'Outros': { color: '#7f8c8d', keywords: [] }
+    };
+
+    const LOCAL_STORAGE_KEY = 'diario_gastos_data';
+    
+    let expenses = [];
+    let chartInstance = null;
+    let pendingAction = null;
+    let recognitionInstance = null;
+    let isMicActive = false;
+
+    // DOM Elements
+    const chatContainer = document.getElementById('chatContainer');
+    const chatList = document.getElementById('chatList');
+    const userInput = document.getElementById('userInput');
+    const chatForm = document.getElementById('chatForm');
+    const micBtn = document.getElementById('micBtn');
+    const micIcon = document.getElementById('micIcon');
+    const listeningIndicator = document.getElementById('listeningIndicator');
+    const todayTotalText = document.getElementById('todayTotalText');
+    const monthTotalText = document.getElementById('monthTotalText');
+
+    // Modals
+    const summaryModal = document.getElementById('summaryModal');
+    const summaryModalContent = document.getElementById('summaryModalContent');
+    const monthSelect = document.getElementById('monthSelect');
+    const selectedMonthTotal = document.getElementById('selectedMonthTotal');
+    const categoryList = document.getElementById('categoryList');
+    
+    const confirmModal = document.getElementById('confirmModal');
+    const confirmModalTitle = document.getElementById('confirmModalTitle');
+    const confirmModalMessage = document.getElementById('confirmModalMessage');
+
+    // Fallback Voice Modal Elements
+    const voiceFallbackModal = document.getElementById('voiceFallbackModal');
+    const fallbackVoiceInput = document.getElementById('fallbackVoiceInput');
+    const sendFallbackVoiceBtn = document.getElementById('sendFallbackVoiceBtn');
+    const closeVoiceFallbackBtn = document.getElementById('closeVoiceFallbackBtn');
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadThemePreference();
+      loadExpenses();
+      
+      if (expenses.length === 0) {
+        addWelcomeMessages();
+      } else {
+        renderChatHistory();
+      }
+      
+      updateTotals();
+      setupSpeechRecognitionEngine();
+    });
+
+    function loadThemePreference() {
+      if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      if (document.documentElement.classList.contains('dark')) {
+        document.documentElement.classList.remove('dark');
+        localStorage.setItem('theme', 'light');
+      } else {
+        document.documentElement.classList.add('dark');
+        localStorage.setItem('theme', 'dark');
+      }
+      if (!summaryModal.classList.contains('hidden')) {
+        updateSummaryContent();
+      }
+    }
+
+    ['toggleThemeBtn', 'toggleThemeBtnMobile'].forEach(id => {
+      document.getElementById(id)?.addEventListener('click', toggleTheme);
+    });
+
+    function saveExpenses() {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(expenses));
+      updateTotals();
+    }
+
+    function loadExpenses() {
+      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (saved) {
+        try { expenses = JSON.parse(saved); } catch (e) { expenses = []; }
+      }
+    }
+
+    function extractPortugueseNumber(text) {
+      const lower = text.toLowerCase();
+
+      // 1. Padrão numérico: 1.500,50 | 1500,50 | 1500.50 | 35
+      const numMatch = lower.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*reais?)?/i);
+      if (numMatch && numMatch[1]) {
+        const rawToken = numMatch[1];
+        let normalized = rawToken;
+        if (rawToken.includes(',') && rawToken.includes('.')) {
+          normalized = rawToken.replace(/\./g, '').replace(',', '.');
+        } else if (rawToken.includes(',')) {
+          normalized = rawToken.replace(',', '.');
+        } else if (/^\d{1,3}(\.\d{3})+$/.test(rawToken)) {
+          normalized = rawToken.replace(/\./g, '');
+        }
+        const parsed = parseFloat(normalized);
+        if (!isNaN(parsed) && parsed > 0) {
+          return { value: parsed, matchedText: numMatch[0] };
+        }
+      }
+
+      // 2. Números por extenso em pt-BR (unidades, dezenas, centenas, mil e centavos)
+      const units = {
+        'zero': 0, 'um': 1, 'uma': 1, 'dois': 2, 'duas': 2, 'tres': 3, 'três': 3,
+        'quatro': 4, 'cinco': 5, 'seis': 6, 'sete': 7, 'oito': 8, 'nove': 9,
+        'dez': 10, 'onze': 11, 'doze': 12, 'treze': 13, 'quatorze': 14, 'catorze': 14,
+        'quinze': 15, 'dezesseis': 16, 'dezessete': 17, 'dezoito': 18, 'dezenove': 19
+      };
+      const tens = {
+        'vinte': 20, 'trinta': 30, 'quarenta': 40, 'cinquenta': 50, 'cinqüenta': 50,
+        'sessenta': 60, 'setenta': 70, 'oitenta': 80, 'noventa': 90
+      };
+      const hundreds = {
+        'cem': 100, 'cento': 100, 'duzentos': 200, 'duzentas': 200,
+        'trezentos': 300, 'trezentas': 300, 'quatrocentos': 400, 'quatrocentas': 400,
+        'quinhentos': 500, 'quinhentas': 500, 'seiscentos': 600, 'seiscentas': 600,
+        'setecentos': 700, 'setecentas': 700, 'oitocentos': 800, 'oitocentas': 800,
+        'novecentos': 900, 'novecentas': 900
+      };
+
+      const tokens = lower.split(/\s+/);
+      let bestSum = 0;
+      let bestTokens = [];
+      let current = 0;
+      let currentTokens = [];
+      let inCents = false;
+
+      for (let idx = 0; idx < tokens.length; idx++) {
+        const tok = tokens[idx];
+        const cleanTok = tok.replace(/[^a-zà-ú0-9]/gi, '');
+
+        if (cleanTok === 'real' || cleanTok === 'reais') {
+          if (currentTokens.length > 0) {
+            currentTokens.push(tok);
+            inCents = true;
+          }
+          continue;
+        }
+
+        if (cleanTok === 'centavo' || cleanTok === 'centavos') {
+          if (currentTokens.length > 0) {
+            currentTokens.push(tok);
+          }
+          continue;
+        }
+
+        if (cleanTok === 'meia' && inCents) {
+          current += 0.5;
+          currentTokens.push(tok);
+          continue;
+        }
+
+        if (cleanTok === 'e') {
+          if (currentTokens.length > 0) currentTokens.push(tok);
+          continue;
+        }
+
+        const factor = inCents ? 0.01 : 1;
+
+        if (!inCents && cleanTok === 'mil') {
+          current = (current === 0 ? 1 : current) * 1000;
+          currentTokens.push(tok);
+        } else if (!inCents && hundreds[cleanTok] !== undefined) {
+          current += hundreds[cleanTok];
+          currentTokens.push(tok);
+        } else if (tens[cleanTok] !== undefined) {
+          current += tens[cleanTok] * factor;
+          currentTokens.push(tok);
+        } else if (units[cleanTok] !== undefined) {
+          current += units[cleanTok] * factor;
+          currentTokens.push(tok);
+        } else {
+          if (current > 0 && current > bestSum) {
+            bestSum = Math.round(current * 100) / 100;
+            bestTokens = currentTokens.slice();
+          }
+          current = 0;
+          currentTokens = [];
+          inCents = false;
+        }
+      }
+
+      if (current > 0 && current > bestSum) {
+        bestSum = Math.round(current * 100) / 100;
+        bestTokens = currentTokens.slice();
+      }
+
+      if (bestSum > 0) {
+        // Remove trailing "e" if captured at the end
+        while (bestTokens.length > 0 && bestTokens[bestTokens.length - 1].replace(/[^a-z]/gi, '') === 'e') {
+          bestTokens.pop();
+        }
+        return { value: bestSum, matchedText: bestTokens.join(' ') };
+      }
+
+      return null;
+    }
+
+    function parseExpenseText(text) {
+      const cleanText = text.trim();
+      if (!cleanText) return null;
+
+      const extracted = extractPortugueseNumber(cleanText);
+      if (!extracted || !extracted.value || isNaN(extracted.value) || extracted.value <= 0) {
+        return null;
+      }
+
+      const value = extracted.value;
+      let description = cleanText;
+      const stopWords = ['gastei', 'paguei', 'comprei', 'foi', 'custou', 'reais', 'real', 'centavos', 'centavo', 'r$', 'no', 'na', 'nos', 'nas', 'de', 'do', 'da', 'dos', 'das', 'com', 'em', 'para', 'por', 'e'];
+
+      if (extracted.matchedText) {
+        const escapedMatch = extracted.matchedText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        description = description.replace(new RegExp(escapedMatch, 'i'), ' ');
+      }
+
+      let descTokens = description.split(/\s+/).filter(token => {
+        const lower = token.toLowerCase().replace(/[^a-z0-9áàâãéèêíïóôõöúçñ]/gi, '');
+        return lower.length > 0 && !stopWords.includes(lower) && !/^\d+([.,]\d+)?$/.test(lower);
+      });
+
+      let finalDescription = descTokens.join(' ');
+      if (!finalDescription) finalDescription = 'Gasto sem descrição';
+      else finalDescription = finalDescription.charAt(0).toUpperCase() + finalDescription.slice(1);
+
+      let category = 'Outros';
+      const textLower = cleanText.toLowerCase();
+
+      for (const [catName, catConfig] of Object.entries(CATEGORIES)) {
+        if (catName === 'Outros') continue;
+        for (const kw of catConfig.keywords) {
+          if (textLower.includes(kw)) {
+            category = catName;
+            break;
+          }
+        }
+        if (category !== 'Outros') break;
+      }
+
+      return {
+        id: Date.now().toString() + Math.random().toString(36).substr(2, 4),
+        rawText: cleanText,
+        description: finalDescription,
+        amount: value,
+        category: category,
+        timestamp: new Date().toISOString()
+      };
+    }
+
+    function addWelcomeMessages() {
+      chatList.innerHTML = `
+        <div class="flex flex-col items-center justify-center my-8 text-center px-2 space-y-3">
+          <div class="w-16 h-16 rounded-2xl bg-[var(--bg-card-subtle)] text-[var(--green-primary)] dark:text-emerald-400 flex items-center justify-center text-3xl border border-[var(--border-color)] mb-2 shadow-sm">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          </div>
+          <h2 class="font-serif font-bold text-xl text-[var(--text-main)]">Seu Diário de Gastos</h2>
+          <p class="text-sm text-[var(--text-muted)] max-w-xs">
+            Digite ou clique no microfone para gravar suas despesas por voz. Ex:
+          </p>
+          <div class="flex flex-wrap gap-2 justify-center pt-2">
+            <button onclick="fillSample('35 no mercado')" class="text-xs bg-[var(--bg-card-subtle)] hover:bg-[var(--border-color)] px-4 py-2 rounded-full text-[var(--text-main)] border border-[var(--border-color)] transition-colors">"35 no mercado"</button>
+            <button onclick="fillSample('paguei 20 de uber')" class="text-xs bg-[var(--bg-card-subtle)] hover:bg-[var(--border-color)] px-4 py-2 rounded-full text-[var(--text-main)] border border-[var(--border-color)] transition-colors">"paguei 20 de uber"</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function fillSample(text) {
+      userInput.value = text;
+      userInput.focus();
+    }
+
+    function renderChatHistory() {
+      chatList.innerHTML = '';
+      expenses.forEach(item => appendExpenseToChat(item, false));
+      scrollToBottom();
+    }
+
+    function appendExpenseToChat(item, animate = true) {
+      const cat = CATEGORIES[item.category] || CATEGORIES['Outros'];
+      const iconSvg = CATEGORY_SVGS[item.category] || CATEGORY_SVGS['Outros'];
+      const dateObj = new Date(item.timestamp);
+      const timeStr = dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      // User Bubble (Right)
+      const userBubbleHTML = `
+        <div class="flex justify-end mb-2 ${animate ? 'animate-fade-in' : ''}">
+          <div class="bg-[var(--bubble-user)] text-white rounded-2xl rounded-tr-none px-4 py-2.5 max-w-[85%] shadow-sm">
+            <p class="text-sm md:text-base leading-snug">${escapeHTML(item.rawText)}</p>
+            <span class="block text-[10px] opacity-75 text-right mt-1">${timeStr}</span>
+          </div>
+        </div>
+      `;
+
+      // App Confirmation Bubble (Left)
+      const appBubbleHTML = `
+        <div class="flex justify-start mb-5 ${animate ? 'animate-fade-in' : ''}">
+          <div onclick="confirmDeleteExpense('${item.id}')" title="Toque para apagar este gasto" class="cursor-pointer group bg-[var(--bg-card)] border border-[var(--border-color)] hover:border-[var(--terracotta)] rounded-2xl rounded-tl-none p-3.5 max-w-[90%] sm:max-w-[75%] shadow-sm transition-all w-full relative">
+            
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm" style="background-color: ${cat.color}">
+                ${iconSvg}
+              </div>
+
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <h4 class="font-medium text-[var(--text-main)] text-sm md:text-base truncate">${escapeHTML(item.description)}</h4>
+                  <span class="font-serif-num font-bold text-base md:text-lg text-[var(--terracotta)] shrink-0">
+                    - R$ ${item.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full text-[var(--text-main)] bg-[var(--bg-card-subtle)] border border-[var(--border-color)]">
+                    <span class="w-2 h-2 rounded-full" style="background-color: ${cat.color}"></span>
+                    ${item.category}
+                  </span>
+                  
+                  <span class="text-[11px] text-[var(--text-muted)] group-hover:text-[var(--terracotta)] transition-colors flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 opacity-60 sm:opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    ${timeStr}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      `;
+
+      chatList.insertAdjacentHTML('beforeend', userBubbleHTML + appBubbleHTML);
+      if (animate) scrollToBottom();
+    }
+
+    function scrollToBottom() {
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>'"]/g, 
+        tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+      );
+    }
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = userInput.value.trim();
+      if (!text) return;
+
+      const parsed = parseExpenseText(text);
+
+      if (!parsed) {
+        showTemporaryErrorBubble(text);
+        userInput.value = '';
+        return;
+      }
+
+      if (expenses.length === 0) chatList.innerHTML = '';
+
+      expenses.push(parsed);
+      saveExpenses();
+      appendExpenseToChat(parsed, true);
+      userInput.value = '';
+    });
+
+    function showTemporaryErrorBubble(rawText) {
+      const errHTML = `
+        <div class="flex justify-end mb-2">
+          <div class="bg-stone-400 text-white rounded-2xl rounded-tr-none px-4 py-2 max-w-[85%]"><p class="text-sm">${escapeHTML(rawText)}</p></div>
+        </div>
+        <div class="flex justify-start mb-4">
+          <div class="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-2xl rounded-tl-none p-3 max-w-[90%] text-xs md:text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Não identifiquei o valor. Tente dizer ex: "mercado 50" ou "25 de farmácia".</span>
+          </div>
+        </div>
+      `;
+      chatList.insertAdjacentHTML('beforeend', errHTML);
+      scrollToBottom();
+    }
+
+    function updateTotals() {
+      const now = new Date();
+      const todayStr = now.toISOString().split('T')[0];
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
+      let todayTotal = 0, monthTotal = 0;
+
+      expenses.forEach(item => {
+        const d = new Date(item.timestamp);
+        if (d.toISOString().split('T')[0] === todayStr) todayTotal += item.amount;
+        if (d.getMonth() === currentMonth && d.getFullYear() === currentYear) monthTotal += item.amount;
+      });
+
+      todayTotalText.textContent = `R$ ${todayTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      monthTotalText.textContent = `R$ ${monthTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function setupSpeechRecognitionEngine() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      const triggerSpeech = async () => {
+        if (isMicActive) {
+          if (recognitionInstance) recognitionInstance.stop();
+          return;
+        }
+
+        const isSecureOrigin = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
+        if (!isSecureOrigin || !SpeechRecognition) {
+          openVoiceFallbackModal();
+          return;
+        }
+
+        try {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach(track => track.stop());
+          }
+        } catch (err) {
+          console.warn('Microphone permission check failed:', err);
+          openVoiceFallbackModal();
+          return;
+        }
+
+        startRecognition(SpeechRecognition);
+      };
+
+      micBtn.addEventListener('click', triggerSpeech);
+    }
+
+    function startRecognition(SpeechRecognitionClass) {
+      if (!recognitionInstance) {
+        recognitionInstance = new SpeechRecognitionClass();
+        recognitionInstance.lang = 'pt-BR';
+        recognitionInstance.continuous = false;
+        recognitionInstance.interimResults = false;
+        recognitionInstance.maxAlternatives = 1;
+
+        recognitionInstance.onstart = () => {
+          isMicActive = true;
+          micBtn.classList.add('mic-recording');
+          listeningIndicator.classList.remove('hidden');
+          userInput.placeholder = 'Ouvindo... fale agora';
+        };
+
+        recognitionInstance.onend = () => {
+          isMicActive = false;
+          micBtn.classList.remove('mic-recording');
+          listeningIndicator.classList.add('hidden');
+          userInput.placeholder = "Ex: '35 no mercado'...";
+        };
+
+        recognitionInstance.onresult = (e) => {
+          if (e.results && e.results[0] && e.results[0][0]) {
+            const transcript = e.results[0][0].transcript;
+            userInput.value = transcript;
+            chatForm.dispatchEvent(new Event('submit'));
+          }
+        };
+
+        recognitionInstance.onerror = (e) => {
+          console.warn('Speech recognition error event:', e.error);
+          isMicActive = false;
+          micBtn.classList.remove('mic-recording');
+          listeningIndicator.classList.add('hidden');
+          userInput.placeholder = "Ex: '35 no mercado'...";
+          openVoiceFallbackModal();
+        };
+      }
+
+      try {
+        recognitionInstance.start();
+      } catch (err) {
+        console.warn('Restarting SpeechRecognition instance...', err);
+        openVoiceFallbackModal();
+      }
+    }
+
+    function openVoiceFallbackModal() {
+      fallbackVoiceInput.value = '';
+      voiceFallbackModal.classList.remove('hidden');
+      setTimeout(() => {
+        fallbackVoiceInput.focus();
+      }, 100);
+    }
+
+    closeVoiceFallbackBtn.addEventListener('click', () => {
+      voiceFallbackModal.classList.add('hidden');
+    });
+
+    sendFallbackVoiceBtn.addEventListener('click', () => {
+      const text = fallbackVoiceInput.value.trim();
+      if (text) {
+        userInput.value = text;
+        chatForm.dispatchEvent(new Event('submit'));
+      }
+      voiceFallbackModal.classList.add('hidden');
+    });
+
+    function showConfirmModal(title, messageHTML, onConfirm) {
+      confirmModalTitle.textContent = title;
+      confirmModalMessage.innerHTML = messageHTML;
+      pendingAction = onConfirm;
+      document.getElementById('cancelConfirmBtn').classList.remove('hidden');
+      confirmModal.classList.remove('hidden');
+    }
+
+    function showNoticeModal(title, messageHTML) {
+      confirmModalTitle.textContent = title;
+      confirmModalMessage.innerHTML = messageHTML;
+      pendingAction = null;
+      document.getElementById('cancelConfirmBtn').classList.add('hidden');
+      confirmModal.classList.remove('hidden');
+    }
+
+    document.getElementById('cancelConfirmBtn').addEventListener('click', () => {
+      confirmModal.classList.add('hidden');
+      pendingAction = null;
+    });
+
+    document.getElementById('acceptConfirmBtn').addEventListener('click', () => {
+      if (pendingAction) pendingAction();
+      confirmModal.classList.add('hidden');
+      pendingAction = null;
+    });
+
+    function confirmDeleteExpense(id) {
+      const expense = expenses.find(e => e.id === id);
+      if (!expense) return;
+      showConfirmModal(
+        'Apagar Gasto',
+        `<p>Deseja apagar "<strong>${escapeHTML(expense.description)}</strong>" no valor de <strong class="text-[var(--terracotta)]">R$ ${expense.amount.toFixed(2).replace('.', ',')}</strong>?</p>`,
+        () => {
+          expenses = expenses.filter(e => e.id !== id);
+          saveExpenses();
+          if (expenses.length === 0) addWelcomeMessages();
+          else renderChatHistory();
+        }
+      );
+    }
+
+    function confirmResetAll() {
+      if (expenses.length === 0) return;
+      showConfirmModal('Zerar Todos os Gastos', '<p>Tem certeza que deseja apagar todo o histórico de lançamentos permanentemente?</p>', () => {
+        expenses = [];
+        saveExpenses();
+        addWelcomeMessages();
+      });
+    }
+
+    ['resetDataBtn', 'resetDataBtnMobile'].forEach(id => {
+      document.getElementById(id)?.addEventListener('click', confirmResetAll);
+    });
+
+    function openSummary() {
+      populateMonthSelector();
+      updateSummaryContent();
+      summaryModal.classList.remove('hidden');
+      void summaryModal.offsetWidth;
+      summaryModal.classList.remove('opacity-0');
+    }
+
+    function closeSummary() {
+      summaryModal.classList.add('opacity-0');
+      setTimeout(() => summaryModal.classList.add('hidden'), 300);
+    }
+
+    ['openSummaryBtn', 'openSummaryBtnMobile'].forEach(id => {
+      document.getElementById(id)?.addEventListener('click', openSummary);
+    });
+    document.getElementById('closeSummaryBtn').addEventListener('click', closeSummary);
+    summaryModal.addEventListener('click', (e) => {
+      if (e.target === summaryModal) closeSummary();
+    });
+
+    function populateMonthSelector() {
+      monthSelect.innerHTML = '';
+      const monthMap = new Map();
+      const now = new Date();
+      const currentKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      
+      monthMap.set(currentKey, formatMonthYear(now));
+      expenses.forEach(item => {
+        const d = new Date(item.timestamp);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        if (!monthMap.has(key)) monthMap.set(key, formatMonthYear(d));
+      });
+
+      Array.from(monthMap.keys()).sort().reverse().forEach(key => {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = monthMap.get(key);
+        if (key === currentKey) opt.selected = true;
+        monthSelect.appendChild(opt);
+      });
+    }
+
+    function formatMonthYear(d) {
+      return `${['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'][d.getMonth()]} / ${d.getFullYear()}`;
+    }
+
+    monthSelect.addEventListener('change', updateSummaryContent);
+
+    function getSelectedMonthData() {
+      const val = monthSelect.value;
+      if (!val) return { items: [], total: 0, byCat: {} };
+      const [year, month] = val.split('-').map(Number);
+      
+      const filtered = expenses.filter(e => {
+        const d = new Date(e.timestamp);
+        return d.getFullYear() === year && d.getMonth() === month - 1;
+      });
+
+      let total = 0;
+      const byCat = {};
+      Object.keys(CATEGORIES).forEach(c => byCat[c] = 0);
+
+      filtered.forEach(item => {
+        total += item.amount;
+        byCat[item.category] !== undefined ? byCat[item.category] += item.amount : byCat['Outros'] += item.amount;
+      });
+
+      return { items: filtered, total, byCat };
+    }
+
+    function updateSummaryContent() {
+      const { total, byCat } = getSelectedMonthData();
+      selectedMonthTotal.textContent = `R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      renderCategoryList(byCat, total);
+      renderChartOrFallback(byCat, total);
+    }
+
+    function renderCategoryList(byCat, total) {
+      categoryList.innerHTML = '';
+      const sorted = Object.entries(byCat).filter(([_, amt]) => amt > 0).sort((a, b) => b[1] - a[1]);
+
+      if (sorted.length === 0) {
+        categoryList.innerHTML = '<p class="text-sm text-[var(--text-muted)] text-center py-4">Nenhum gasto registrado neste mês.</p>';
+        return;
+      }
+
+      sorted.forEach(([cat, amt]) => {
+        const c = CATEGORIES[cat] || CATEGORIES['Outros'];
+        const iconSvg = CATEGORY_SVGS[cat] || CATEGORY_SVGS['Outros'];
+        const pct = total > 0 ? ((amt / total) * 100).toFixed(1) : 0;
+        
+        categoryList.insertAdjacentHTML('beforeend', `
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center text-sm font-medium">
+              <span class="flex items-center gap-2 text-[var(--text-main)]">
+                <span style="color: ${c.color}">${iconSvg}</span> ${cat}
+              </span>
+              <span class="text-[var(--text-main)] font-semibold">
+                R$ ${amt.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                <span class="text-[var(--text-muted)] text-xs ml-1 font-normal">(${pct}%)</span>
+              </span>
+            </div>
+            <div class="w-full bg-[var(--bg-card-subtle)] h-2.5 rounded-full overflow-hidden border border-[var(--border-color)]">
+              <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background-color: ${c.color}"></div>
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    function renderChartOrFallback(byCat, total) {
+      const canvas = document.getElementById('categoryChart');
+      const cssFallback = document.getElementById('cssChartFallback');
+      const cssBarWrapper = document.getElementById('cssBarWrapper');
+
+      const sorted = Object.entries(byCat).filter(([_, a]) => a > 0).sort((a, b) => b[1] - a[1]);
+
+      // If Chart.js CDN is loaded and working
+      if (window.Chart) {
+        canvas.classList.remove('hidden');
+        cssFallback.classList.add('hidden');
+
+        const ctx = canvas.getContext('2d');
+        const labels = [], data = [], colors = [];
+
+        sorted.forEach(([cat, amt]) => {
+          labels.push(cat);
+          data.push(amt);
+          colors.push(CATEGORIES[cat]?.color || '#7f8c8d');
+        });
+
+        if (chartInstance) chartInstance.destroy();
+
+        if (data.length === 0) {
+          ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+          return;
+        }
+
+        const isDark = document.documentElement.classList.contains('dark');
+        const textColor = isDark ? '#d6d3d1' : '#44403c';
+
+        chartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'Total R$',
+              data: data,
+              backgroundColor: colors,
+              borderRadius: 6,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, ticks: { color: textColor, font: { size: 10 } } },
+              x: { ticks: { color: textColor, font: { size: 10 } } }
+            }
+          }
+        });
+      } else {
+        // Fallback: Custom Native CSS Bar Chart
+        canvas.classList.add('hidden');
+        cssFallback.classList.remove('hidden');
+        cssBarWrapper.innerHTML = '';
+
+        if (sorted.length === 0) {
+          cssBarWrapper.innerHTML = '<p class="text-xs text-[var(--text-muted)] text-center w-full py-6">Sem dados</p>';
+          return;
+        }
+
+        const maxVal = Math.max(...sorted.map(([_, a]) => a));
+
+        sorted.forEach(([cat, amt]) => {
+          const heightPct = maxVal > 0 ? (amt / maxVal) * 100 : 0;
+          const color = CATEGORIES[cat]?.color || '#7f8c8d';
+
+          cssBarWrapper.insertAdjacentHTML('beforeend', `
+            <div class="css-bar-col" title="${cat}: R$ ${amt.toFixed(2)}">
+              <div class="css-bar-fill" style="height: ${Math.max(heightPct, 6)}%; background-color: ${color}"></div>
+              <span class="css-bar-label">${cat}</span>
+            </div>
+          `);
+        });
+      }
+    }
+
+    document.getElementById('downloadExcelBtn').addEventListener('click', () => {
+      const { items, total, byCat } = getSelectedMonthData();
+      if (items.length === 0) {
+        showNoticeModal('Sem Dados', '<p>Não há dados lançados neste mês para exportar.</p>');
+        return;
+      }
+
+      const label = monthSelect.options[monthSelect.selectedIndex]?.text.replace(/[\/ ]+/g, '_') || 'Mes';
+
+      // If SheetJS XLSX CDN is loaded
+      if (window.XLSX) {
+        const itemsData = items.map(i => ({
+          'Data e Hora': new Date(i.timestamp).toLocaleString('pt-BR'),
+          'Descrição': i.description,
+          'Categoria': i.category,
+          'Valor (R$)': i.amount
+        }));
+        const wsItems = XLSX.utils.json_to_sheet(itemsData);
+
+        const summaryData = Object.entries(byCat)
+          .filter(([_, a]) => a > 0)
+          .map(([c, a]) => ({ 'Categoria': c, 'Valor Total (R$)': a, 'Percentual (%)': parseFloat(((a/total)*100).toFixed(2)) }));
+        summaryData.push({ 'Categoria': 'TOTAL MÊS', 'Valor Total (R$)': total, 'Percentual (%)': 100 });
+        
+        const wsSummary = XLSX.utils.json_to_sheet(summaryData);
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, wsItems, 'Lançamentos');
+        XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumo por Categoria');
+
+        XLSX.writeFile(wb, `Diario_de_Gastos_${label}.xlsx`);
+      } else {
+        // CSV Fallback export if SheetJS CDN is blocked
+        let csvContent = "data:text/csv;charset=utf-8,Data e Hora,Descrição,Categoria,Valor (R$)\n";
+        items.forEach(i => {
+          csvContent += `"${new Date(i.timestamp).toLocaleString('pt-BR')}","${i.description}","${i.category}",${i.amount}\n`;
+        });
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `Diario_de_Gastos_${label}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+    });
+  </script>
+</body>
+</html>
